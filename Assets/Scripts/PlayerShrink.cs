@@ -11,6 +11,8 @@ public class PlayerShrink : MonoBehaviour
 
     [Header("Feel")]
     public bool scaleMoveSpeed = true;     // smaller Alice = slower walking
+    [Tooltip("Extra speed while shrunk. 1 = no boost, 2 = twice as fast, 3 = three times as fast.")]
+    public float shrinkSpeedMultiplier = 1f;
     public bool fovKick = true;            // little "whoosh" while shrinking
     public float fovKickAmount = 15f;
 
@@ -100,13 +102,21 @@ public class PlayerShrink : MonoBehaviour
 
         if (cc != null) cc.enabled = true;
 
-        if (scaleMoveSpeed) controller.moveSpeed = baseMoveSpeed * scale.x;
+        if (scaleMoveSpeed) controller.moveSpeed = baseMoveSpeed * scale.x * SpeedBoostFor(scale.x);
         if (cam != null) cam.fieldOfView = baseFov;
+    }
+
+    // Boost only applies while Alice is smaller than her starting size
+    float SpeedBoostFor(float scale)
+    {
+        return scale < baseScale - 0.001f ? shrinkSpeedMultiplier : 1f;
     }
 
     IEnumerator ScaleRoutine(float target)
     {
         float startScale = transform.localScale.x;
+        float startBoost = SpeedBoostFor(startScale);
+        float targetBoost = SpeedBoostFor(target);
         float t = 0f;
 
         while (t < 1f)
@@ -118,7 +128,7 @@ public class PlayerShrink : MonoBehaviour
             ApplyScale(s);
 
             if (scaleMoveSpeed)
-                controller.moveSpeed = baseMoveSpeed * s;
+                controller.moveSpeed = baseMoveSpeed * s * Mathf.Lerp(startBoost, targetBoost, k);
 
             if (fovKick && cam != null)
                 cam.fieldOfView = baseFov + Mathf.Sin(k * Mathf.PI) * fovKickAmount;
