@@ -54,6 +54,18 @@ public class PlayerController : MonoBehaviour
         cameraTransform.localRotation = Quaternion.Euler(xRotation, 0f, 0f);
     }
 
+    // Used by PlayerShrink while Alice grows, so gravity doesn't build up.
+    public void ResetVerticalVelocity()
+    {
+        verticalVelocity = -2f;
+    }
+
+    // Sets the camera's up/down look angle (used after the rabbit-hole fall).
+    public void SetLookPitch(float degrees)
+    {
+        xRotation = Mathf.Clamp(degrees, -maxLookAngle, maxLookAngle);
+    }
+
     void Move()
     {
         float h = Input.GetAxisRaw("Horizontal"); // A / D

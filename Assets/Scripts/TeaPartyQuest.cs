@@ -22,7 +22,9 @@ public class TeaPartyQuest : MonoBehaviour
     public string openTrigger = "Open";
 
     [Header("Alice size")]
-    public float normalScale = 1f;     // Alice's original size
+    [Tooltip("Grow Alice back to exactly the size she started the game with (recommended).")]
+    public bool growToOriginalSize = true;
+    public float normalScale = 1f;     // only used if Grow To Original Size is off
 
     [Header("Sounds (both play at the same time when the gate opens)")]
     public AudioClip deliverSound1;
@@ -110,8 +112,16 @@ public class TeaPartyQuest : MonoBehaviour
 
             if (playerShrink != null)
             {
-                Debug.Log("[TeaParty] Growing Alice to scale " + normalScale);
-                playerShrink.ScaleTo(normalScale);
+                if (growToOriginalSize)
+                {
+                    Debug.Log("[TeaParty] Growing Alice back to her original size");
+                    playerShrink.GrowBack();
+                }
+                else
+                {
+                    Debug.Log("[TeaParty] Growing Alice to scale " + normalScale);
+                    playerShrink.ScaleTo(normalScale);
+                }
             }
             else
             {

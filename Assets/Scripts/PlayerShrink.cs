@@ -34,7 +34,8 @@ public class PlayerShrink : MonoBehaviour
     private Coroutine running;
 
     // CharacterController settings that do NOT scale on their own
-    private float baseScale = 1f;
+    private float baseScale = 1f;          // original height scale (Y)
+    private Vector3 baseScaleVec = Vector3.one; // original full scale, e.g. (1, 2.26, 1)
     private float baseSkinWidth;
     private float baseStepOffset;
 
@@ -49,7 +50,8 @@ public class PlayerShrink : MonoBehaviour
         cam = GetComponentInChildren<Camera>();
         baseMoveSpeed = controller.moveSpeed;
 
-        baseScale = Mathf.Max(0.0001f, transform.localScale.y);
+        baseScaleVec = transform.localScale;
+        baseScale = Mathf.Max(0.0001f, baseScaleVec.y);
         if (cc != null)
         {
             baseSkinWidth = cc.skinWidth;
@@ -68,7 +70,18 @@ public class PlayerShrink : MonoBehaviour
 
     public void ScaleTo(float targetScale)
     {
-        bool shrinking = targetScale < transform.localScale.x;
+        StartScaling(Vector3.one * targetScale);
+    }
+
+    // Grows Alice back to EXACTLY the size (and speed) she started the game with.
+    public void GrowBack()
+    {
+        StartScaling(baseScaleVec);
+    }
+
+    void StartScaling(Vector3 targetScale)
+    {
+        bool shrinking = targetScale.y < transform.localScale.y;
 
         if (shrinking)
         {
@@ -98,37 +111,44 @@ public class PlayerShrink : MonoBehaviour
 
         transform.position = position;
         transform.localScale = scale;
-        FixControllerSettings(scale.x);
+        FixControllerSettings(scale.y);
 
         if (cc != null) cc.enabled = true;
 
-        if (scaleMoveSpeed) controller.moveSpeed = baseMoveSpeed * scale.x * SpeedBoostFor(scale.x);
+        if (scaleMoveSpeed) controller.moveSpeed = SpeedFor(scale);
         if (cam != null) cam.fieldOfView = baseFov;
     }
 
-    // Boost only applies while Alice is smaller than her starting size
-    float SpeedBoostFor(float scale)
+    bool IsOriginalSize(Vector3 scale)
     {
-        return scale < baseScale - 0.001f ? shrinkSpeedMultiplier : 1f;
+        return (scale - baseScaleVec).sqrMagnitude < 0.0001f;
     }
 
-    IEnumerator ScaleRoutine(float target)
+    // Walking speed for a given size.
+    // At her original size Alice walks at the normal Move Speed.
+    // When shrunk she is slower (scaled by size), with the optional boost on top.
+    float SpeedFor(Vector3 scale)
     {
-        float startScale = transform.localScale.x;
-        float startBoost = SpeedBoostFor(startScale);
-        float targetBoost = SpeedBoostFor(target);
+        if (IsOriginalSize(scale) || scale.y >= baseScale - 0.001f) return baseMoveSpeed;
+        return baseMoveSpeed * scale.y * shrinkSpeedMultiplier;
+    }
+
+    IEnumerator ScaleRoutine(Vector3 target)
+    {
+        Vector3 startScale = transform.localScale;
+        float startSpeed = controller.moveSpeed;
+        float targetSpeed = SpeedFor(target);
         float t = 0f;
 
         while (t < 1f)
         {
             t += Time.deltaTime / duration;
             float k = curve.Evaluate(Mathf.Clamp01(t));
-            float s = Mathf.Lerp(startScale, target, k);
 
-            ApplyScale(s);
+            ApplyScale(Vector3.Lerp(startScale, target, k));
 
             if (scaleMoveSpeed)
-                controller.moveSpeed = baseMoveSpeed * s * Mathf.Lerp(startBoost, targetBoost, k);
+                controller.moveSpeed = Mathf.Lerp(startSpeed, targetSpeed, k);
 
             if (fovKick && cam != null)
                 cam.fieldOfView = baseFov + Mathf.Sin(k * Mathf.PI) * fovKickAmount;
@@ -137,22 +157,36 @@ public class PlayerShrink : MonoBehaviour
         }
 
         ApplyScale(target);
+        if (scaleMoveSpeed) controller.moveSpeed = targetSpeed;
         if (cam != null) cam.fieldOfView = baseFov;
         running = null;
     }
 
     // Changes Alice's size but keeps her FEET on the same spot, so she
     // shrinks down to the ground instead of floating in the air.
-    void ApplyScale(float s)
+    void ApplyScale(Vector3 scale)
     {
         float oldFeetY = FeetY();
 
-        transform.localScale = Vector3.one * s;
-        FixControllerSettings(s);
+        transform.localScale = scale;
+        FixControllerSettings(scale.y);
 
         float gap = oldFeetY - FeetY();
-        if (cc != null && cc.enabled && Mathf.Abs(gap) > 0.00001f)
+        if (cc == null || !cc.enabled || Mathf.Abs(gap) <= 0.00001f) return;
+
+        if (gap > 0f)
+        {
+            // Growing: the capsule pokes into the ground. Lift her straight up instead of
+            // using Move(), which can get blocked by the ground/table and make her stick.
+            cc.enabled = false;
+            transform.position += Vector3.up * gap;
+            cc.enabled = true;
+            controller.ResetVerticalVelocity();   // don't let gravity pile up while growing
+        }
+        else
+        {
             cc.Move(Vector3.up * gap);
+        }
     }
 
     float FeetY()
@@ -163,10 +197,10 @@ public class PlayerShrink : MonoBehaviour
 
     // skinWidth and stepOffset stay the same size when Alice shrinks, which made a tiny Alice
     // "step up" onto things and hover. Scale them together with her.
-    void FixControllerSettings(float s)
+    void FixControllerSettings(float scaleY)
     {
         if (cc == null) return;
-        float k = s / baseScale;
+        float k = scaleY / baseScale;
         cc.skinWidth = Mathf.Max(0.0001f, baseSkinWidth * k);
         cc.stepOffset = baseStepOffset * k;
         cc.minMoveDistance = 0f;
