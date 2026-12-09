@@ -38,6 +38,13 @@ public class PlayerShrink : MonoBehaviour
     private Vector3 baseScaleVec = Vector3.one; // original full scale, e.g. (1, 2.26, 1)
     private float baseSkinWidth;
     private float baseStepOffset;
+    private float baseNearClip = 0.3f;
+
+    [Header("Camera when small")]
+    [Tooltip("Shrinks the camera's near clip plane with Alice, so when she is tiny you don't see under the ground or through trees right in front of her.")]
+    public bool scaleNearClip = true;
+    [Tooltip("Smallest near clip plane allowed (metres).")]
+    public float minNearClip = 0.005f;
 
     // Two separate audio sources so the sounds can play at once
     private AudioSource source1;
@@ -57,7 +64,11 @@ public class PlayerShrink : MonoBehaviour
             baseSkinWidth = cc.skinWidth;
             baseStepOffset = cc.stepOffset;
         }
-        if (cam != null) baseFov = cam.fieldOfView;
+        if (cam != null)
+        {
+            baseFov = cam.fieldOfView;
+            baseNearClip = cam.nearClipPlane;
+        }
 
         source1 = gameObject.AddComponent<AudioSource>();
         source2 = gameObject.AddComponent<AudioSource>();
@@ -79,7 +90,14 @@ public class PlayerShrink : MonoBehaviour
         StartScaling(baseScaleVec);
     }
 
-    void StartScaling(Vector3 targetScale)
+    // Grows Alice back to her original scale while also changing the Character Controller's
+    // Height (e.g. 2 -> 1.1), so she ends up shorter than at the start. Feet stay on the ground.
+    public void GrowBack(float controllerHeight)
+    {
+        StartScaling(baseScaleVec, controllerHeight);
+    }
+
+    void StartScaling(Vector3 targetScale, float targetHeight = -1f)
     {
         bool shrinking = targetScale.y < transform.localScale.y;
 
@@ -94,7 +112,7 @@ public class PlayerShrink : MonoBehaviour
         }
 
         if (running != null) StopCoroutine(running);
-        running = StartCoroutine(ScaleRoutine(targetScale));
+        running = StartCoroutine(ScaleRoutine(targetScale, targetHeight));
     }
 
     // Instantly puts Alice at a position and scale (used when the key timer runs out).
@@ -133,9 +151,12 @@ public class PlayerShrink : MonoBehaviour
         return baseMoveSpeed * scale.y * shrinkSpeedMultiplier;
     }
 
-    IEnumerator ScaleRoutine(Vector3 target)
+    IEnumerator ScaleRoutine(Vector3 target, float targetHeight = -1f)
     {
         Vector3 startScale = transform.localScale;
+        float startHeight = cc != null ? cc.height : 0f;
+        bool changeHeight = cc != null && targetHeight > 0f;
+        if (changeHeight) targetHeight = Mathf.Max(targetHeight, cc.radius * 2f);   // a capsule can't be shorter than it is wide
         float startSpeed = controller.moveSpeed;
         float targetSpeed = SpeedFor(target);
         float t = 0f;
@@ -145,7 +166,7 @@ public class PlayerShrink : MonoBehaviour
             t += Time.deltaTime / duration;
             float k = curve.Evaluate(Mathf.Clamp01(t));
 
-            ApplyScale(Vector3.Lerp(startScale, target, k));
+            ApplyScale(Vector3.Lerp(startScale, target, k), changeHeight ? Mathf.Lerp(startHeight, targetHeight, k) : -1f);
 
             if (scaleMoveSpeed)
                 controller.moveSpeed = Mathf.Lerp(startSpeed, targetSpeed, k);
@@ -156,7 +177,7 @@ public class PlayerShrink : MonoBehaviour
             yield return null;
         }
 
-        ApplyScale(target);
+        ApplyScale(target, changeHeight ? targetHeight : -1f);
         if (scaleMoveSpeed) controller.moveSpeed = targetSpeed;
         if (cam != null) cam.fieldOfView = baseFov;
         running = null;
@@ -164,11 +185,12 @@ public class PlayerShrink : MonoBehaviour
 
     // Changes Alice's size but keeps her FEET on the same spot, so she
     // shrinks down to the ground instead of floating in the air.
-    void ApplyScale(Vector3 scale)
+    void ApplyScale(Vector3 scale, float controllerHeight = -1f)
     {
         float oldFeetY = FeetY();
 
         transform.localScale = scale;
+        if (controllerHeight > 0f && cc != null) cc.height = controllerHeight;
         FixControllerSettings(scale.y);
 
         float gap = oldFeetY - FeetY();
@@ -199,9 +221,23 @@ public class PlayerShrink : MonoBehaviour
     // "step up" onto things and hover. Scale them together with her.
     void FixControllerSettings(float scaleY)
     {
-        if (cc == null) return;
         float k = scaleY / baseScale;
-        cc.skinWidth = Mathf.Max(0.0001f, baseSkinWidth * k);
+
+        // The camera's near clip plane is in metres and doesn't shrink with Alice.
+        // At 0.3 m it cut away the ground and tree trunks right in front of tiny Alice.
+        if (scaleNearClip && cam != null)
+            cam.nearClipPlane = Mathf.Clamp(baseNearClip * k, minNearClip, baseNearClip);
+
+        if (cc == null) return;
+        float skin = baseSkinWidth * k;
+        if (k < 0.999f)
+        {
+            // A skin width that's a tiny fraction of the capsule makes a small capsule
+            // catch and stick on mesh colliders. Keep it at least ~8% of her real radius.
+            float worldRadius = cc.radius * Mathf.Max(Mathf.Abs(transform.localScale.x), Mathf.Abs(transform.localScale.z));
+            skin = Mathf.Max(skin, worldRadius * 0.08f);
+        }
+        cc.skinWidth = Mathf.Max(0.0001f, skin);
         cc.stepOffset = baseStepOffset * k;
         cc.minMoveDistance = 0f;
     }

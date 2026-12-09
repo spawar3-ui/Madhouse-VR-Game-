@@ -24,6 +24,8 @@ public class TeaPartyQuest : MonoBehaviour
     [Header("Alice size")]
     [Tooltip("Grow Alice back to exactly the size she started the game with (recommended).")]
     public bool growToOriginalSize = true;
+    [Tooltip("Character Controller Height Alice ends up with after the tea party (it starts at 2). Smaller = shorter Alice. 0 = keep it unchanged.")]
+    public float grownHeight = 1.1f;
     public float normalScale = 1f;     // only used if Grow To Original Size is off
 
     [Header("Sounds (both play at the same time when the gate opens)")]
@@ -80,17 +82,30 @@ public class TeaPartyQuest : MonoBehaviour
         else Say("Not enough yet! Find " + (itemsNeeded - collected) + " more.");
     }
 
+    // Bottom-of-screen hint at the table: what to do next.
+    void UpdateTablePrompt()
+    {
+        if (!playerAtTable || delivered) { InteractPrompt.Hide(this); return; }
+        if (collected >= itemsNeeded)
+            InteractPrompt.Show(this, "Press " + InteractPrompt.Key + " to set the tea party table");
+        else
+            InteractPrompt.Show(this, "First find all three hidden items: the Teacup, Pocket Watch and Sugar Bowl (" +
+                                      collected + " of " + itemsNeeded + " found).\nThen come back here and press " + InteractPrompt.Key + ".");
+    }
+
     void OnTriggerExit(Collider other)
     {
         if (other.GetComponent<PlayerController>() != null)
         {
             playerAtTable = false;
+            InteractPrompt.Hide(this);
             Debug.Log("[TeaParty] Player left the table area");
         }
     }
 
     void Update()
     {
+        UpdateTablePrompt();
         if (delivered || !playerAtTable) return;
 
         if (Input.GetKeyDown(deliverKey))
@@ -115,7 +130,8 @@ public class TeaPartyQuest : MonoBehaviour
                 if (growToOriginalSize)
                 {
                     Debug.Log("[TeaParty] Growing Alice back to her original size");
-                    playerShrink.GrowBack();
+                    if (grownHeight > 0f) playerShrink.GrowBack(grownHeight);
+                    else playerShrink.GrowBack();
                 }
                 else
                 {

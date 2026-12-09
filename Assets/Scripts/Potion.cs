@@ -12,8 +12,11 @@ public class Potion : MonoBehaviour
 
     void OnTriggerEnter(Collider other)
     {
-        player = other.GetComponent<PlayerShrink>();
-        if (player != null && drinkPrompt != null) drinkPrompt.SetActive(true);
+        var shrink = other.GetComponent<PlayerShrink>();
+        if (shrink == null) return;
+        player = shrink;
+        if (drinkPrompt != null) drinkPrompt.SetActive(true);
+        else InteractPrompt.Show(this, "Press " + InteractPrompt.Key + " to drink the potion");
     }
 
     void OnTriggerExit(Collider other)
@@ -22,6 +25,7 @@ public class Potion : MonoBehaviour
         {
             player = null;
             if (drinkPrompt != null) drinkPrompt.SetActive(false);
+            InteractPrompt.Hide(this);
         }
     }
 
@@ -31,6 +35,7 @@ public class Potion : MonoBehaviour
         {
             player.ScaleTo(shrinkTo);
             if (drinkPrompt != null) drinkPrompt.SetActive(false);
+            InteractPrompt.Hide(this);
             Destroy(gameObject);   // bottle is gone once drunk
         }
     }

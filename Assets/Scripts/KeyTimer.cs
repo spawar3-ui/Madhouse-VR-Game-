@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using UnityEngine.SceneManagement;
 
 // Put this on an empty object with a Collider ("Is Trigger" ticked), placed where the
 // key hunt begins (for example the entrance to the Queen's garden).
@@ -20,7 +21,9 @@ public class KeyTimer : MonoBehaviour
     public static KeyTimer Instance;
 
     [Header("Timer")]
-    public float timeLimit = 120f;            // seconds Alice has to find the key
+    [Tooltip("Off: no countdown. The cards just chase Alice until she finds the key or gets caught.")]
+    public bool useTimer = false;
+    public float timeLimit = 120f;            // seconds Alice has to find the key (only if Use Timer is on)
 
     [Header("Card guards")]
     public GameObject cardPrefab;             // optional. If empty, a simple white card is built for you
@@ -43,12 +46,20 @@ public class KeyTimer : MonoBehaviour
     [Range(0f, 1f)] public float caughtVolume = 1f;
 
     [Header("Jail")]
+    [Tooltip("Fade to black and load the Jail Scene instead of showing the jail message.")]
+    public bool useJailScene = true;
+    public string jailSceneName = "Jail Scene";
+    public float fadeToJailTime = 1.5f;
+    [Tooltip("Only used if the Jail Scene can't be loaded (e.g. it isn't in Build Settings).")]
     public string jailMessage = "You spend the rest of your life in jail.";
 
     [Header("UI (optional - a small timer and a jail message are created for you if these are empty)")]
     public TMP_Text timerText;
     public TMP_Text messageText;              // also used for the jail message if assigned
     public string startMessage = "Find the golden key before time runs out! Watch out for the card guards!";
+    [Tooltip("Shown when the chase starts (without the timer). A banner is created for you if Message Text is empty.")]
+    [TextArea] public string chaseMessage = "Oh no, the cards have seen you!\nFind the golden key to escape!";
+    public float chaseMessageSeconds = 5f;
 
     private bool running;
     private bool finished;       // key found, or jailed
@@ -93,8 +104,10 @@ public class KeyTimer : MonoBehaviour
         spawnTimer = 0f;                // first card appears right away
         running = true;
 
-        SetTimerVisible(true);
-        if (messageText != null) messageText.text = startMessage;
+        SetTimerVisible(useTimer);
+        string msg = useTimer ? startMessage : chaseMessage;
+        if (messageText != null) messageText.text = msg;
+        else StartCoroutine(ShowBanner(msg, chaseMessageSeconds));
 
         if (startSound != null) sfxSource.PlayOneShot(startSound, startVolume);
         if (chaseSound != null)
@@ -122,8 +135,11 @@ public class KeyTimer : MonoBehaviour
             return;
         }
 
-        remaining -= Time.deltaTime;
-        UpdateLabel();
+        if (useTimer)
+        {
+            remaining -= Time.deltaTime;
+            UpdateLabel();
+        }
 
         // Spawn card guards
         spawnTimer -= Time.deltaTime;
@@ -133,7 +149,7 @@ public class KeyTimer : MonoBehaviour
             SpawnCard();
         }
 
-        if (remaining <= 0f)
+        if (useTimer && remaining <= 0f)
         {
             Debug.Log("[KeyTimer] Time is up!");
             SendToJail(player);
@@ -200,24 +216,103 @@ public class KeyTimer : MonoBehaviour
 
         Debug.Log("[KeyTimer] Alice goes to jail.");
 
-        if (messageText != null) messageText.text = jailMessage;
-        if (autoJailText != null)
-        {
-            autoJailText.text = jailMessage;
-            autoJailText.transform.parent.gameObject.SetActive(true);
-        }
-
-        // Stop Alice from moving, then freeze the game
+        // Stop Alice from moving
         GameObject p = who != null ? who : player;
         if (p != null)
         {
             PlayerController pc = p.GetComponent<PlayerController>();
             if (pc != null) pc.enabled = false;
         }
+
+        if (useJailScene && Application.CanStreamedLevelBeLoaded(jailSceneName))
+        {
+            StartCoroutine(FadeToJail());
+            return;
+        }
+
+        // Fallback: old jail message, freeze the game
+        if (messageText != null) messageText.text = jailMessage;
+        if (autoJailText != null)
+        {
+            autoJailText.text = jailMessage;
+            autoJailText.transform.parent.gameObject.SetActive(true);
+        }
         Time.timeScale = 0f;
     }
 
+    // Fades the screen to black, then loads the Jail Scene.
+    System.Collections.IEnumerator FadeToJail()
+    {
+        var canvasGO = new GameObject("JailFade");
+        var canvas = canvasGO.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 200;
+        var img = new GameObject("Black", typeof(RectTransform)).AddComponent<Image>();
+        img.transform.SetParent(canvasGO.transform, false);
+        var rt = img.rectTransform;
+        rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+        rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+        img.raycastTarget = false;
+
+        float t = 0f;
+        while (t < 1f)
+        {
+            t += Time.unscaledDeltaTime / Mathf.Max(0.05f, fadeToJailTime);
+            img.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, t));
+            yield return null;
+        }
+        img.color = Color.black;
+        yield return new WaitForSecondsRealtime(0.3f);
+        Time.timeScale = 1f;
+        SceneManager.LoadScene(jailSceneName);
+    }
+
     // ---------- UI ----------
+
+    // A banner near the top of the screen that fades in, stays, and fades out.
+    System.Collections.IEnumerator ShowBanner(string text, float seconds)
+    {
+        var canvasGO = new GameObject("ChaseBanner");
+        var canvas = canvasGO.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 60;
+        var scaler = canvasGO.AddComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920, 1080);
+        var group = canvasGO.AddComponent<CanvasGroup>();
+        group.blocksRaycasts = false;
+        group.interactable = false;
+
+        var panel = new GameObject("Panel", typeof(RectTransform));
+        panel.transform.SetParent(canvasGO.transform, false);
+        var pr = panel.GetComponent<RectTransform>();
+        pr.anchorMin = pr.anchorMax = new Vector2(0.5f, 1f);
+        pr.pivot = new Vector2(0.5f, 1f);
+        pr.anchoredPosition = new Vector2(0f, -60f);
+        pr.sizeDelta = new Vector2(1200f, 190f);
+        var bg = panel.AddComponent<Image>();
+        bg.color = new Color(0.07f, 0.04f, 0.15f, 0.85f);
+        bg.raycastTarget = false;
+
+        var textGO = new GameObject("Text", typeof(RectTransform));
+        textGO.transform.SetParent(panel.transform, false);
+        var tr = textGO.GetComponent<RectTransform>();
+        tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one;
+        tr.offsetMin = new Vector2(30f, 15f); tr.offsetMax = new Vector2(-30f, -15f);
+        var label = textGO.AddComponent<TextMeshProUGUI>();
+        label.text = text;
+        label.fontSize = 52;
+        label.alignment = TextAlignmentOptions.Center;
+        label.color = new Color(0.97f, 0.78f, 0.35f);
+        label.raycastTarget = false;
+
+        float fade = 0.5f;
+        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / fade) { group.alpha = t; yield return null; }
+        group.alpha = 1f;
+        yield return new WaitForSecondsRealtime(Mathf.Max(0f, seconds - 2f * fade));
+        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime / fade) { if (group == null) yield break; group.alpha = 1f - t; yield return null; }
+        Destroy(canvasGO);
+    }
 
     void UpdateLabel()
     {

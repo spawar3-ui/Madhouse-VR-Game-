@@ -57,6 +57,9 @@ public class RabbitHoleFall : MonoBehaviour
 
     bool used;
 
+    // True once Alice has started falling (TunnelBeam uses this to fade out).
+    public bool HasStarted => used;
+
     void Reset()
     {
         GetComponent<Collider>().isTrigger = true;

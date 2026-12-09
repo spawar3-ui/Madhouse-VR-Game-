@@ -9,6 +9,11 @@ public class ItemPickup : MonoBehaviour
     public KeyCode pickupKey = KeyCode.E;
     public GameObject prompt;          // optional "Press E" UI
 
+    [Header("Pickup effect")]
+    [Tooltip("Particle effect spawned where the item was when it's picked up.")]
+    public GameObject pickupEffect;
+    public float effectScale = 1f;
+
     [Header("Sound")]
     public AudioClip pickupSound;
     [Range(0f, 1f)] public float pickupVolume = 1f;
@@ -28,6 +33,7 @@ public class ItemPickup : MonoBehaviour
         playerNear = true;
         Debug.Log("[ItemPickup] Player is near " + itemName);
         if (prompt != null) prompt.SetActive(true);
+        else InteractPrompt.Show(this, "Press " + InteractPrompt.Key + " to pick up the " + itemName);
     }
 
     void OnTriggerExit(Collider other)
@@ -37,6 +43,7 @@ public class ItemPickup : MonoBehaviour
         playerNear = false;
         Debug.Log("[ItemPickup] Player left " + itemName);
         if (prompt != null) prompt.SetActive(false);
+        InteractPrompt.Hide(this);
     }
 
     void Update()
@@ -56,10 +63,33 @@ public class ItemPickup : MonoBehaviour
 
             TeaPartyQuest.Instance.Collect(itemName);
             PlaySound2D();
+            SpawnEffect();
 
             if (prompt != null) prompt.SetActive(false);
+            InteractPrompt.Hide(this);
             Destroy(gameObject);
         }
+    }
+
+    void SpawnEffect()
+    {
+        if (pickupEffect == null) return;
+
+        // centre of the item's meshes (falls back to its pivot)
+        Vector3 pos = transform.position;
+        var rends = GetComponentsInChildren<Renderer>();
+        bool has = false;
+        Bounds b = new Bounds(pos, Vector3.zero);
+        foreach (var r in rends)
+        {
+            if (r is ParticleSystemRenderer) continue;   // ignore the Magic Trail sparkles
+            if (!has) { b = r.bounds; has = true; } else b.Encapsulate(r.bounds);
+        }
+        if (has) pos = b.center;
+
+        var fx = Instantiate(pickupEffect, pos, Quaternion.identity);
+        fx.transform.localScale *= effectScale;
+        Destroy(fx, 5f);   // safety: clean up even if the effect has no auto-destroy
     }
 
     // Plays the sound on a temporary object, so it keeps playing after this item is destroyed.

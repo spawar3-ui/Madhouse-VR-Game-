@@ -48,6 +48,7 @@ public class KeyFoundMessage : MonoBehaviour
 
     void Show()
     {
+        if (GoldenKey.GoingToEscape) return;   // the Escape Scene replaces this message
         Debug.Log("[KeyFoundMessage] Key found!");
         showing = true;
         timer = showSeconds;
