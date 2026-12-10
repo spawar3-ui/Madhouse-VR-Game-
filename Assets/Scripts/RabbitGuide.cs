@@ -28,6 +28,8 @@ public class RabbitGuide : MonoBehaviour
     public Transform startTrigger;
     [Tooltip("Only used when the Start Trigger has no trigger collider.")]
     public float triggerRadius = 6f;
+    [Tooltip("Backup: the rabbit also starts if Alice gets this close to the tunnel, so she never reaches the hole before it runs. 0 = off.")]
+    public float alsoStartNearTunnel = 30f;
     [Tooltip("When triggered, the rabbit pops up right in front of the player (hidden until then).")]
     public bool appearNearPlayer = true;
     [Tooltip("How far in front of the player it appears.")]
@@ -181,7 +183,13 @@ public class RabbitGuide : MonoBehaviour
                     if (!usesZoneCollider) info += " | distance " + FlatDistance(player.position, zone.position).ToString("0.0") + " / " + triggerRadius;
                     Debug.Log(info, this);
                 }
-                if (player != null)
+                if (player != null && tunnelEntrance != null && alsoStartNearTunnel > 0f &&
+                    FlatDistance(player.position, tunnelEntrance.position) <= alsoStartNearTunnel)
+                {
+                    Debug.Log("[Rabbit] Alice is near the tunnel, starting the rabbit.", this);
+                    triggered = true;
+                }
+                else if (player != null)
                 {
                     if (!usesZoneCollider)
                     {
@@ -328,6 +336,16 @@ public class RabbitGuide : MonoBehaviour
                 return true;
         }
         return false;
+    }
+
+    // Called by RabbitHoleFall if Alice reaches the hole first: skip the run and vanish into the tunnel.
+    public void DiveInNow()
+    {
+        if (HasEnteredTunnel) return;
+        StopAllCoroutines();
+        HasEnteredTunnel = true;
+        onEnteredTunnel?.Invoke();
+        if (hideAfterJump) gameObject.SetActive(false);
     }
 
     // Called by RabbitStartZone when the player walks into the trigger collider.

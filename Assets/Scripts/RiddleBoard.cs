@@ -128,6 +128,13 @@ public class RiddleBoard : MonoBehaviour
     }
 
     // Called by RiddleTrigger when Alice walks into the zone
+    // True while Alice is searching for the tea party items (riddles started, not all found yet).
+    public bool IsHunting => started && currentIndex != -1;
+
+    // The item Alice is looking for right now ("Teacup", "Pocket Watch", "Sugar Bowl"), or null.
+    public string CurrentItemName =>
+        (started && currentIndex >= 0 && currentIndex < riddles.Count) ? riddles[currentIndex].itemName : null;
+
     public void BeginRiddles()
     {
         if (started) return;

@@ -12,7 +12,7 @@ public class RabbitHoleFall : MonoBehaviour
     [Header("Where Alice lands")]
     [Tooltip("Empty object on the floor at the bottom of the hole.")]
     public Transform landingPoint;
-    [Tooltip("While Alice is standing at the edge, she only tips in once this rabbit has jumped in. If she's already falling she always gets the dramatic fall.")]
+    [Tooltip("The rabbit that leads Alice here. If she reaches the hole first, the rabbit dives in straight away.")]
     public RabbitGuide rabbit;
     public bool waitForRabbit = true;
 
@@ -71,11 +71,9 @@ public class RabbitHoleFall : MonoBehaviour
         var pc = other.GetComponent<PlayerController>();
         if (pc == null) pc = other.GetComponentInParent<PlayerController>();
         if (pc == null) return;
-        // Standing at the edge before the rabbit has gone in: wait.
-        // But if she's already dropping into the hole, always take over so the fall is dramatic.
-        var cc = pc.GetComponent<CharacterController>();
-        bool alreadyFalling = cc != null && !cc.isGrounded && cc.velocity.y < -1f;
-        if (waitForRabbit && rabbit != null && !rabbit.HasEnteredTunnel && !alreadyFalling) return;
+        // Alice always gets the dramatic fall when she goes into the hole, even if the rabbit
+        // hasn't jumped in yet (the rabbit is told to dive in right away so it's still ahead of her).
+        if (rabbit != null && !rabbit.HasEnteredTunnel) rabbit.DiveInNow();
         Debug.Log("[RabbitHoleFall] Alice falls down the rabbit hole!", this);
 
         used = true;

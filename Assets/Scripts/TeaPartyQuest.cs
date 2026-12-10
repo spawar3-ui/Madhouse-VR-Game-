@@ -21,6 +21,20 @@ public class TeaPartyQuest : MonoBehaviour
     public Animator blockerAnimator;   // optional: play an open animation instead
     public string openTrigger = "Open";
 
+    [Header("Doors (play once when the tea party is set)")]
+    [Tooltip("The door Animators (Door animation / Door animation 2). They stay still until E is pressed with all three items.")]
+    public Animator[] doorAnimators;
+    [Tooltip("Light rays that pour out of the room after the doors have opened.")]
+    public DoorRays doorRays;
+    [Tooltip("Extra wait (seconds) between the doors finishing and the rays starting.")]
+    public float raysExtraDelay = 0f;
+    [Tooltip("Plays when the doors start opening (Door animation and Door animation 2).")]
+    public AudioClip doorOpenSound;
+    [Range(0f, 1f)] public float doorOpenVolume = 1f;
+    [Tooltip("Optional: plays when the light rays pour out of the room.")]
+    public AudioClip raysSound;
+    [Range(0f, 1f)] public float raysVolume = 1f;
+
     [Header("Alice size")]
     [Tooltip("Grow Alice back to exactly the size she started the game with (recommended).")]
     public bool growToOriginalSize = true;
@@ -44,6 +58,10 @@ public class TeaPartyQuest : MonoBehaviour
     void Awake()
     {
         Instance = this;
+
+        // Doors stay shut until the tea party is set
+        if (doorAnimators != null)
+            foreach (var a in doorAnimators) if (a != null) a.enabled = false;
 
         source1 = gameObject.AddComponent<AudioSource>();
         source2 = gameObject.AddComponent<AudioSource>();
@@ -89,8 +107,8 @@ public class TeaPartyQuest : MonoBehaviour
         if (collected >= itemsNeeded)
             InteractPrompt.Show(this, "Press " + InteractPrompt.Key + " to set the tea party table");
         else
-            InteractPrompt.Show(this, "First find all three hidden items: the Teacup, Pocket Watch and Sugar Bowl (" +
-                                      collected + " of " + itemsNeeded + " found).\nThen come back here and press " + InteractPrompt.Key + ".");
+            InteractPrompt.Show(this, "Find the three hidden items, then bring them back to the table and press " +
+                                      InteractPrompt.Key + ".\n(" + collected + " of " + itemsNeeded + " found)");
     }
 
     void OnTriggerExit(Collider other)
@@ -144,9 +162,50 @@ public class TeaPartyQuest : MonoBehaviour
                 Debug.LogError("[TeaParty] No PlayerShrink found! Add PlayerShrink.cs to the Player object.");
             }
 
+            StartCoroutine(OpenDoors());
+
             if (blockerAnimator != null) blockerAnimator.SetTrigger(openTrigger);
             else if (blocker != null) blocker.SetActive(false);
         }
+    }
+
+    // Plays each door animation once, then the light rays.
+    System.Collections.IEnumerator OpenDoors()
+    {
+        float longest = 0f;
+        PlaySound(doorOpenSound, doorOpenVolume);
+        if (doorAnimators != null)
+        {
+            foreach (var a in doorAnimators)
+            {
+                if (a == null) continue;
+                a.enabled = true;          // starts its animation from the beginning
+                if (a.runtimeAnimatorController != null)
+                    foreach (var clip in a.runtimeAnimatorController.animationClips)
+                        if (clip != null) longest = Mathf.Max(longest, clip.length);
+            }
+        }
+        yield return new WaitForSeconds(longest);
+
+        // freeze each door on its last frame (safety in case a clip still loops)
+        if (doorAnimators != null)
+            foreach (var a in doorAnimators)
+                if (a != null) { a.writeDefaultValuesOnDisable = false; a.enabled = false; }
+
+        if (raysExtraDelay > 0f) yield return new WaitForSeconds(raysExtraDelay);
+        if (doorRays != null) doorRays.Play();
+        PlaySound(raysSound, raysVolume);
+    }
+
+    // 2D one-shot on its own source, so it never cuts off the delivery sounds
+    void PlaySound(AudioClip clip, float volume)
+    {
+        if (clip == null) return;
+        var src = gameObject.AddComponent<AudioSource>();
+        src.playOnAwake = false;
+        src.spatialBlend = 0f;
+        src.PlayOneShot(clip, volume);
+        Destroy(src, clip.length + 0.2f);
     }
 
     void UpdateUI()

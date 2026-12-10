@@ -6,19 +6,19 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Start Screen.unity
+    path: Assets/Scenes/Start Screen.unity
     guid: 886dedd09efd4470aa166dbec627a46d
   - enabled: 1
-    path: Assets/Alice in wonderland.unity
+    path: Assets/Scenes/Alice in wonderland.unity
     guid: af08be1f32c6e4169bf81dea1a9f7cf0
   - enabled: 0
     path: Assets/Scenes/SampleScene.unity
     guid: 3db1837cc97a95e4c98610966fac2b0b
   - enabled: 1
-    path: Assets/Jail Scene.unity
+    path: Assets/Scenes/Jail Scene.unity
     guid: 97e1e44a104fb417498628f8fd8e83ed
   - enabled: 1
-    path: Assets/Escape Scene.unity
+    path: Assets/Scenes/Escape Scene.unity
     guid: 8626bb9d993c5475895b71ed3ca29cf6
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: dc70d2c4f369241dd99afd7c451b813e, type: 3}

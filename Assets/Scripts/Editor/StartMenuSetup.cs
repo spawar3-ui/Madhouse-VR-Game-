@@ -11,8 +11,18 @@ using UnityEngine.UI;
 // - Puts Start Screen first and Alice in wonderland second in Build Settings
 public static class StartMenuSetup
 {
-    const string StartScenePath = "Assets/Start Screen.unity";
-    const string GameScenePath = "Assets/Alice in wonderland.unity";
+    static string StartScenePath => FindScene("Start Screen");
+    static string GameScenePath => FindScene("Alice in wonderland");
+
+    static string FindScene(string name)
+    {
+        foreach (var id in AssetDatabase.FindAssets(name + " t:Scene"))
+        {
+            var path = AssetDatabase.GUIDToAssetPath(id);
+            if (System.IO.Path.GetFileNameWithoutExtension(path) == name) return path;
+        }
+        return "Assets/" + name + ".unity";
+    }
 
     [MenuItem("Tools/Madhouse/Connect Play Button To Alice Scene")]
     static void Connect()

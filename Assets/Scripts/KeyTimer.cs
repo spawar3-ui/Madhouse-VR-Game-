@@ -25,6 +25,9 @@ public class KeyTimer : MonoBehaviour
     public bool useTimer = false;
     public float timeLimit = 120f;            // seconds Alice has to find the key (only if Use Timer is on)
 
+    [Header("Animations that start when Alice walks in (e.g. Standing Cheering)")]
+    public TriggeredAnimation[] animationsOnStart;
+
     [Header("Card guards")]
     public GameObject cardPrefab;             // optional. If empty, a simple white card is built for you
     public Vector3 cardSize = new Vector3(2f, 3f, 0.2f);   // only used for the auto-built card
@@ -101,6 +104,9 @@ public class KeyTimer : MonoBehaviour
 
         player = other.gameObject;
         remaining = timeLimit;
+
+        if (animationsOnStart != null)
+            foreach (var a in animationsOnStart) if (a != null) a.Play();
         spawnTimer = 0f;                // first card appears right away
         running = true;
 

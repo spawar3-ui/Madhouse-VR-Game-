@@ -62,6 +62,39 @@ public class GuideTrailTrigger : MonoBehaviour
     [Tooltip("Keep circling at the tunnel after arriving (otherwise it fades out there).")]
     public bool hoverAtDestination = true;
 
+    [Header("Show The Way (go to the destination and come back)")]
+    [Tooltip("On: the spark flies from the player to the destination, waits, flies back to the player, and repeats, at the player's eye level.\nOff: the old behaviour (stays a few metres ahead).")]
+    public bool showTheWay = true;
+    [Tooltip("Moves the spark up (+) or down (-) from the player's eye level, in metres.")]
+    public float eyeLevelOffset = 0f;
+    [Tooltip("Seconds the spark hovers in front of the player before it sets off.")]
+    public float waitAtPlayer = 1.5f;
+    [Tooltip("How fast it flies to the destination (metres per second).")]
+    public float travelSpeed = 8f;
+    [Tooltip("Seconds it circles at the destination before coming back.")]
+    public float waitAtDestination = 1.2f;
+    [Tooltip("How fast it flies back to the player.")]
+    public float returnSpeed = 14f;
+
+    [Header("Sound")]
+    [Tooltip("Loops from the spark from the moment it appears until the player falls down the tunnel.")]
+    public AudioClip loopSound;
+    [Range(0f, 1f)] public float loopVolume = 0.6f;
+    [Tooltip("0 = same volume everywhere (2D). 1 = fully 3D: louder when the spark is close, so players can hear where it is.")]
+    [Range(0f, 1f)] public float spatialBlend = 0.8f;
+    [Tooltip("Distance (m) at which the 3D sound is quietest.")]
+    public float maxHearingDistance = 35f;
+    [Tooltip("Seconds to fade the sound out when the spark stops.")]
+    public float soundFadeOut = 1.5f;
+
+    [Header("Keeping Up")]
+    [Tooltip("If the player gets ahead, the spark speeds up by this much per metre it is behind, so it's never left behind.")]
+    public float catchUpBoost = 2.5f;
+    [Tooltip("Keep the spark at least this high above the ground, as a fraction of the player's eye height (1 = eye level).")]
+    [Range(0f, 1.5f)] public float minHeightAsEyeLevel = 0.85f;
+    [Tooltip("The spark disappears once the player is this far below the destination (e.g. after falling down the rabbit hole).")]
+    public float stopWhenPlayerBelow = 8f;
+
     [Header("Look")]
     [Tooltip("Bright glow for the head of the spark. Leave empty to use GuideTrail_Glow.")]
     public Material glowMaterial;
@@ -98,10 +131,19 @@ public class GuideTrailTrigger : MonoBehaviour
     /// <summary>Starts the trail in front of the player. Can also be called from other scripts or UnityEvents.</summary>
     public void Play(Transform player)
     {
-        Transform view = Camera.main != null ? Camera.main.transform : player;
+        // Use the player's own camera (the player's camera isn't tagged MainCamera, so Camera.main can't find it)
+        Camera playerCam = player.GetComponentInChildren<Camera>();
+        if (playerCam == null) playerCam = Camera.main;
+        Transform view = playerCam != null ? playerCam.transform : player;
         Vector3 start = view.position + view.forward * spawnDistance + Vector3.up * spawnHeight;
 
         GameObject go = new GameObject("Guide Spark");
+        if (showTheWay)
+        {
+            Vector3 flat = view.forward; flat.y = 0f;
+            if (flat.sqrMagnitude < 0.0001f) flat = player.forward;
+            start = view.position + flat.normalized * spawnDistance + Vector3.up * eyeLevelOffset;
+        }
         go.transform.position = start;
         go.AddComponent<GuideSpark>().Init(this, view, player, start);
     }
@@ -154,6 +196,8 @@ public class GuideSpark : MonoBehaviour
     bool finished;
 
     ParticleSystem head, core, sparkles;
+    float eyeHeight = 1.6f;   // player's eye height above the ground at the start
+    AudioSource hum;          // the looping sound
 
     public void Init(GuideTrailTrigger config, Transform viewTransform, Transform playerTransform, Vector3 startPos)
     {
@@ -163,6 +207,7 @@ public class GuideSpark : MonoBehaviour
         cam = view != null ? view.GetComponent<Camera>() : null;
         if (cam == null) cam = Camera.main;
 
+        if (view != null && GroundBelow(view.position, out float g)) eyeHeight = Mathf.Max(0.3f, view.position.y - g);
         BuildCurve(cfg.PathPoints(startPos));
         StartLoop(startPos, cfg.introLoopTime, State.Intro);
 
@@ -174,6 +219,20 @@ public class GuideSpark : MonoBehaviour
         head = BuildHead(glow);
         core = BuildCore(glow);
         sparkles = BuildSparkles(sparkle);
+
+        if (cfg.loopSound != null)
+        {
+            hum = gameObject.AddComponent<AudioSource>();
+            hum.clip = cfg.loopSound;
+            hum.loop = true;
+            hum.playOnAwake = false;
+            hum.volume = cfg.loopVolume;
+            hum.spatialBlend = cfg.spatialBlend;
+            hum.rolloffMode = AudioRolloffMode.Linear;
+            hum.minDistance = 2f;
+            hum.maxDistance = Mathf.Max(3f, cfg.maxHearingDistance);
+            hum.Play();
+        }
     }
 
     // ---------- Movement ----------
@@ -182,7 +241,21 @@ public class GuideSpark : MonoBehaviour
     {
         if (finished) return;
         float dt = Time.deltaTime;
+
+        if (player != null && cfg.destination != null && cfg.stopWhenPlayerBelow > 0f &&
+            player.position.y < cfg.destination.position.y - cfg.stopWhenPlayerBelow)
+        {
+            Finish();
+            return;
+        }
         stateTime += dt;
+
+        if (cfg.showTheWay)
+        {
+            ShowTheWay(dt);
+            Pulse(showPhase == 0 || showPhase == 2);
+            return;
+        }
 
         bool seen = IsOnScreen(transform.position);
         unseenTime = seen ? 0f : unseenTime + dt;
@@ -208,7 +281,9 @@ public class GuideSpark : MonoBehaviour
             {
                 // Fly back in front of the player's face, then do a little "follow me" loop.
                 Vector3 front = view.position + view.forward * cfg.spawnDistance + Vector3.up * cfg.spawnHeight;
-                transform.position = Vector3.MoveTowards(transform.position, front, cfg.comeBackSpeed * dt);
+                // fly faster the further away it is, so it's back in front of the camera within about half a second
+                float backSpeed = Mathf.Max(cfg.comeBackSpeed, Vector3.Distance(transform.position, front) * 3f);
+                transform.position = Vector3.MoveTowards(transform.position, front, backSpeed * dt);
                 if (Vector3.Distance(transform.position, front) < 0.2f)
                     StartLoop(transform.position, cfg.comeBackLoopTime, State.Loop);
                 break;
@@ -216,9 +291,11 @@ public class GuideSpark : MonoBehaviour
 
             case State.Return:
             {
-                // Head back to where it was on the path, so the player sees which way to go.
+                // Head back to the path, just AHEAD of the player (not where it was left behind).
+                UpdatePlayerProgress();
+                travelled = Mathf.Clamp(Mathf.Max(travelled, playerProgress + cfg.leadDistance * 0.5f), 0f, totalLength);
                 Vector3 target = PathPosition();
-                transform.position = Vector3.MoveTowards(transform.position, target, cfg.comeBackSpeed * dt);
+                transform.position = Vector3.MoveTowards(transform.position, target, cfg.comeBackSpeed * 1.5f * dt);
                 if (Vector3.Distance(transform.position, target) < 0.3f)
                 {
                     unseenTime = 0f;
@@ -231,15 +308,105 @@ public class GuideSpark : MonoBehaviour
         Pulse(waiting);
     }
 
+    // ---------- Show The Way ----------
+    // 0 = hovering in front of the player, 1 = flying to the destination,
+    // 2 = circling at the destination, 3 = flying back to the player
+    int showPhase;
+    float showTime;
+    float showTravelled;
+
+    void ShowTheWay(float dt)
+    {
+        showTime += dt;
+        switch (showPhase)
+        {
+            case 0:
+            {
+                Vector3 front = FrontOfPlayer();
+                float ang = showTime * 2.2f;
+                Vector3 bob = (view != null ? view.right : Vector3.right) * Mathf.Cos(ang) * 0.35f + Vector3.up * Mathf.Sin(ang * 1.3f) * 0.2f;
+                transform.position = Vector3.Lerp(transform.position, front + bob, 1f - Mathf.Exp(-8f * dt));
+                if (showTime >= cfg.waitAtPlayer)
+                {
+                    BuildCurve(cfg.PathPoints(transform.position));   // fresh path from where the player is now
+                    showTravelled = 0f;
+                    NextPhase(1);
+                }
+                break;
+            }
+            case 1:
+            {
+                showTravelled = Mathf.Min(showTravelled + cfg.travelSpeed * dt, totalLength);
+                transform.position = EyeLevel(SampleCurve(showTravelled), showTravelled);
+                if (showTravelled >= totalLength) NextPhase(2);
+                break;
+            }
+            case 2:
+            {
+                Vector3 c = EyeLevel(cfg.destination.position, totalLength);
+                float a = showTime * 3f;
+                transform.position = c + new Vector3(Mathf.Cos(a), Mathf.Sin(a * 2f) * 0.3f, Mathf.Sin(a)) * 0.6f;
+                if (showTime >= cfg.waitAtDestination) NextPhase(3);
+                break;
+            }
+            case 3:
+            {
+                Vector3 front = FrontOfPlayer();
+                float speed = Mathf.Max(cfg.returnSpeed, Vector3.Distance(transform.position, front) * 1.2f);
+                transform.position = Vector3.MoveTowards(transform.position, front, speed * dt);
+                if (Vector3.Distance(transform.position, front) < 0.3f) NextPhase(0);
+                break;
+            }
+        }
+    }
+
+    void NextPhase(int p) { showPhase = p; showTime = 0f; }
+
+    /// <summary>A point in front of the player's eyes, level with them (doesn't fly up when the player looks up).</summary>
+    Vector3 FrontOfPlayer()
+    {
+        if (view == null) return transform.position;
+        Vector3 fwd = view.forward; fwd.y = 0f;
+        if (fwd.sqrMagnitude < 0.0001f) fwd = view.up;
+        fwd.y = 0f; fwd.Normalize();
+        return view.position + fwd * cfg.spawnDistance + Vector3.up * cfg.eyeLevelOffset;
+    }
+
+    /// <summary>The same height above the ground as the player's eyes (gliding down to the destination's level at the end).</summary>
+    Vector3 EyeLevel(Vector3 p, float distAlong)
+    {
+        float eye = CurrentEyeHeight() + cfg.eyeLevelOffset;
+        float y;
+        if (GroundBelow(new Vector3(p.x, Mathf.Max(p.y, view != null ? view.position.y : p.y) + 0.5f, p.z), out float g)) y = g + eye;
+        else y = p.y;
+        if (cfg.destination != null)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, 1f - Mathf.Clamp01((totalLength - distAlong) / 4f));
+            y = Mathf.Lerp(y, cfg.destination.position.y + eye, k);
+        }
+        p.y = y;
+        return p;
+    }
+
+    float CurrentEyeHeight()
+    {
+        if (view != null && GroundBelow(view.position, out float g)) return Mathf.Max(0.2f, view.position.y - g);
+        return eyeHeight;
+    }
+
     /// <summary>Moves along the path, staying Lead Distance ahead of the player. Returns true while waiting.</summary>
     bool Lead(bool seen, float dt)
     {
         UpdatePlayerProgress();
 
         float goal = Mathf.Min(playerProgress + cfg.leadDistance, totalLength);
-        bool canMove = !cfg.onlyMoveWhenSeen || seen;
+        // the player has walked past the spark: it always moves (seen or not) and goes faster to get in front again
+        bool behind = playerProgress > travelled - 0.5f;
+        bool canMove = !cfg.onlyMoveWhenSeen || seen || behind;
+        float gap = goal - travelled;
+        float moveSpeed = cfg.speed + Mathf.Max(0f, gap - cfg.leadDistance * 0.5f) * cfg.catchUpBoost;
         if (canMove && travelled < goal)
-            travelled = Mathf.Min(travelled + cfg.speed * dt, goal);
+            travelled = Mathf.Min(travelled + moveSpeed * dt, goal);
 
         transform.position = PathPosition();
 
@@ -279,7 +446,27 @@ public class GuideSpark : MonoBehaviour
         Vector3 up = Vector3.Cross(side, tangent);
         float amount = cfg.swirlRadius * Mathf.Clamp01(travelled / 3f);
         float t = Time.time * cfg.swirlSpeed;
-        return basePos + (side * Mathf.Cos(t) + up * Mathf.Sin(t)) * amount;
+        Vector3 pos = basePos + (side * Mathf.Cos(t) + up * Mathf.Sin(t)) * amount;
+
+        // never sink towards the ground: stay around the player's eye level
+        if (cfg.minHeightAsEyeLevel > 0f && GroundBelow(pos, out float ground))
+            pos.y = Mathf.Max(pos.y, ground + eyeHeight * cfg.minHeightAsEyeLevel);
+        return pos;
+    }
+
+    /// <summary>Height of the ground below a point (ignores triggers, the player and the spark).</summary>
+    bool GroundBelow(Vector3 p, out float y)
+    {
+        y = 0f;
+        var hits = Physics.RaycastAll(p + Vector3.up * 0.3f, Vector3.down, 60f, ~0, QueryTriggerInteraction.Ignore);
+        float best = float.MaxValue;
+        foreach (var h in hits)
+        {
+            if (player != null && h.transform.IsChildOf(player.root)) continue;
+            if (h.transform.IsChildOf(transform)) continue;
+            if (h.distance < best) { best = h.distance; y = h.point.y; }
+        }
+        return best < float.MaxValue;
     }
 
     void StartLoop(Vector3 from, float duration, State loopState)
@@ -369,10 +556,23 @@ public class GuideSpark : MonoBehaviour
     void Finish()
     {
         finished = true;
+        if (hum != null) StartCoroutine(FadeOutSound());
         head.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         core.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         sparkles.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         Destroy(gameObject, cfg.sparkleLifetime + 0.5f);
+    }
+
+    System.Collections.IEnumerator FadeOutSound()
+    {
+        float start = hum.volume;
+        for (float t = 0f; t < 1f; t += Time.deltaTime / Mathf.Max(0.05f, cfg.soundFadeOut))
+        {
+            if (hum == null) yield break;
+            hum.volume = start * (1f - t);
+            yield return null;
+        }
+        if (hum != null) hum.Stop();
     }
 
     // ---------- Particles ----------

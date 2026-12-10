@@ -5,6 +5,9 @@ using UnityEngine;
 // When Alice walks in, the first riddle appears.
 public class RiddleTrigger : MonoBehaviour
 {
+    [Tooltip("The Mad Hatter: plays his animation once and his voice when Alice walks in. Found automatically if empty.")]
+    public HatterIntro hatter;
+
     private bool used;
 
     void OnTriggerEnter(Collider other)
@@ -20,5 +23,8 @@ public class RiddleTrigger : MonoBehaviour
 
         used = true;
         RiddleBoard.Instance.BeginRiddles();
+
+        if (hatter == null) hatter = FindFirstObjectByType<HatterIntro>();
+        if (hatter != null) hatter.Play();
     }
 }
