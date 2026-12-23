@@ -1,55 +1,49 @@
 # Madhouse
 
-A VR interactive game partially inspired by *Alice in Wonderland*. The player follows a strange journey through a series of surreal environments and encounters different challenges along the way.
+A first-person puzzle game inspired by *Alice's Adventures in Wonderland*. You take on challenges like the ones Alice faced in the book, making your way through a series of surreal environments where the rules keep changing.
 
-<!-- Add a screenshot or GIF here, for example: ![Madhouse gameplay](docs/screenshot.png) -->
+<img width="773" height="398" alt="Screenshot 2026-12-06 at 22 02 06" src="https://github.com/user-attachments/assets/def5e4d1-32a5-4e55-88db-cec78dbf2429" />
+
 
 ## Story
 
-Madhouse takes parts of the *Alice in Wonderland* narrative and reimagines them as a VR experience.
+You enter a strange world where familiar pieces of Alice's story appear in unfamiliar places. Like Alice, you have to make sense of each new situation before you can move on.
 
-The player enters a strange world where familiar elements from the story appear in new environments. As they move through the game, they encounter different situations and mini puzzles that gradually lead them through the experience. Each puzzle is part of the player's journey and helps them move forward into the next part of the world.
-
-The game focuses less on recreating the original story exactly and more on giving the player the feeling of exploring a world where the environment and its rules are constantly changing.
+Madhouse doesn't retell the book scene by scene. It draws on the challenges Alice went through and places them in original environments, so you experience Wonderland through your own eyes.
 
 ## Gameplay
 
-The player explores the environment in VR and completes a series of mini puzzles to progress through the game. Objects and elements in the environment can be interacted with using the VR controllers.
+You explore each environment in first person and solve mini puzzles inspired by Alice's journey. Solving a puzzle opens the way to the next part of the world.
 
-- Explore a surreal 3D environment
-- Interact with objects using VR controllers
-- Solve mini puzzles
+- Explore surreal 3D environments
+- Face challenges based on the ones Alice meets in the book
+- Interact with objects to solve mini puzzles
 - Progress through different parts of the story
-- Discover Wonderland-inspired environments and interactions
+
+<img width="488" height="325" alt="Screenshot 2026-12-07 at 01 13 35" src="https://github.com/user-attachments/assets/2fef9d75-fc58-4f52-aa10-c5f0afea79c5" />
+
+
 
 ## Controls
 
-### Keyboard
-
-| Key | Action |
-|---|---|
-| `W` | Move forward |
-| `A` | Move left |
-| `S` | Move backward |
-| `D` | Move right |
-
-### VR
-
-Use the VR controllers to look around, move, and interact with objects.
+| Input | Action |
+| --- | --- |
+| W | Move forward |
+| A | Move left |
+| S | Move backward |
+| D | Move right |
+| Mouse | Look around |
 
 ## Built With
 
-- **Unity:** game development and VR implementation
+- **Unity:** game development
 - **Unity HDRP:** rendering, lighting, and visual effects
-- **Unity XR Interaction Toolkit:** VR interaction and controller input
 - **Blender:** 3D modeling and environment assets
 - **C#:** gameplay and interaction scripting
 
-## Project
+## About the Project
 
-Madhouse was created as a VR game project exploring interactive storytelling, 3D environments, puzzle design, and immersive interaction.
-
-The project combines elements of *Alice in Wonderland* with original environments and gameplay to create a new interpretation of the story rather than a direct recreation.
+Madhouse is a game project exploring interactive storytelling, 3D environment design, and puzzle design.
 
 ## Credits
 
